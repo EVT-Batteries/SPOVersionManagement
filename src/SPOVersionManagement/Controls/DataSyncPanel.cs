@@ -394,8 +394,23 @@ namespace SPOVersionManagement.Controls
                 {
                     step++;
                     sb.AppendLine($"Write-Host ''; Write-Host '=== Step {step}/{total}: Update Tenant Storage Timeline ===' -ForegroundColor Cyan");
-                    sb.AppendLine($"& '{Path.Combine(rootPath, "Get-SpoSitesVersion.ps1")}' -AdminUrl '{adminUrl}'");
-                    sb.AppendLine("if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
+                    // Get-SpoSitesVersion.ps1 is an empty file, so call the module directly: refresh
+                    // TenantStorage.json (quota/used) and append a snapshot to TenantStorageTimeline.json.
+                    // Update-TenantStorageStatus rewrites TenantStorage.json and drops the Graph trend
+                    // data unless it is given a report CSV, so pass the user's CSV or the one the
+                    // Graph step downloads (Logs\GraphReport_Auto.csv) when available.
+                    string modulePath = Path.Combine(rootPath, "SPOVersionManagement.psm1").Replace("'", "''");
+                    string userCsv = (_txtGraphReportCsv.Text?.Trim() ?? "").Replace("'", "''");
+                    string autoCsv = Path.Combine(rootPath, "Logs", "GraphReport_Auto.csv").Replace("'", "''");
+                    sb.AppendLine($"Import-Module '{modulePath}' -Force -DisableNameChecking -WarningAction SilentlyContinue");
+                    sb.AppendLine($"$tsCsv = @('{userCsv}', '{autoCsv}') | Where-Object {{ $_ -and (Test-Path $_) }} | Select-Object -First 1");
+                    sb.AppendLine("$tsParams = @{ UseFileCache = $true }; if ($tsCsv) { $tsParams.GraphReportCSV = $tsCsv }");
+                    sb.AppendLine("$tenantStorage = Update-TenantStorageStatus @tsParams");
+                    sb.AppendLine("if (-not $tenantStorage) { Write-Host '  [ERROR] Tenant storage update failed.' -ForegroundColor Red; exit 1 }");
+                    sb.AppendLine("$snapParams = @{ TenantStorage = $tenantStorage; Trigger = 'Manual' }");
+                    sb.AppendLine("if ($tenantStorage.GraphData -and $tenantStorage.GraphData.DailyData -and $tenantStorage.GraphData.DailyData.Count -gt 0) { $snapParams.DailyStorageData = $tenantStorage.GraphData.DailyData }");
+                    sb.AppendLine("Save-TenantStorageSnapshot @snapParams");
+                    sb.AppendLine("Write-Host '  [OK] TenantStorage.json and TenantStorageTimeline.json updated' -ForegroundColor Green");
                 }
 
                 _lblStatus.Text = $"Running {total} sync steps...";
