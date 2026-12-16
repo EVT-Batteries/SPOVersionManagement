@@ -363,9 +363,13 @@ namespace SPOVersionManagement.Controls
                     }
                     else
                     {
-                        // Download from Graph API
+                        // Download from Graph API and save it to TenantStorage.json + TenantStorageTimeline.json.
+                        // Runs out of process as before; prefers pwsh when installed, since the Graph
+                        // modules are often installed only for PowerShell 7.
+                        string graphPs = !string.IsNullOrEmpty(_psHost.PS7Path) ? _psHost.PS7Path : "powershell.exe";
+                        string startScript = Path.Combine(rootPath, "Start-SPOVersionManagement.ps1").Replace("'", "''");
                         sb.AppendLine($"Write-Host ''; Write-Host '=== Step {step}/{total}: Graph API Report ===' -ForegroundColor Cyan");
-                        sb.AppendLine($"powershell.exe -ExecutionPolicy Bypass -File '{Path.Combine(rootPath, "Test-GraphReport.ps1")}'");
+                        sb.AppendLine($"& '{graphPs}' -ExecutionPolicy Bypass -File '{startScript}' -AdminUrl '{adminUrl.Replace("'", "''")}' -GraphReportOnly");
                     }
                     sb.AppendLine("if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
                 }
