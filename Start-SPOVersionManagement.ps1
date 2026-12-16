@@ -609,15 +609,28 @@ Write-Host ""
 Write-Host "[5/7] Configuring site filters..." -ForegroundColor Yellow
 
 if ($InputSiteListCSV) {
-    if (Test-Path $InputSiteListCSV) {
-        Write-Host "  Loading INCLUSION list: $InputSiteListCSV" -ForegroundColor Cyan
-        try {
-            $includedSites = Set-SiteInclusionList -CsvPath $InputSiteListCSV
-            Write-Host "  [OK] $($includedSites.Count) sites configured for processing" -ForegroundColor Green
-        }
-        catch { Write-Warning "Error loading inclusion list: $_" }
+    # Fail closed: an inclusion list that is missing, unreadable or empty would otherwise leave
+    # no inclusion filter, and the run would process EVERY site in the tenant.
+    if (-not (Test-Path $InputSiteListCSV)) {
+        Write-Host "  [ERROR] Inclusion file not found: $InputSiteListCSV" -ForegroundColor Red
+        Write-Host "  Stopping so the run does not fall back to all tenant sites." -ForegroundColor Red
+        exit 1
     }
-    else { Write-Warning "Inclusion file not found: $InputSiteListCSV" }
+    Write-Host "  Loading INCLUSION list: $InputSiteListCSV" -ForegroundColor Cyan
+    try {
+        $includedSites = @(Set-SiteInclusionList -CsvPath $InputSiteListCSV)
+    }
+    catch {
+        Write-Host "  [ERROR] Error loading inclusion list: $_" -ForegroundColor Red
+        Write-Host "  Stopping so the run does not fall back to all tenant sites." -ForegroundColor Red
+        exit 1
+    }
+    if ($includedSites.Count -eq 0) {
+        Write-Host "  [ERROR] Inclusion list has no sites: $InputSiteListCSV" -ForegroundColor Red
+        Write-Host "  Stopping so the run does not fall back to all tenant sites." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "  [OK] $($includedSites.Count) sites configured for processing" -ForegroundColor Green
 }
 else {
     # Clear any inclusion list from a previous run in the same PS session
