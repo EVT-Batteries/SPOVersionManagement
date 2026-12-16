@@ -30,6 +30,7 @@
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -GraphReportCSV "C:\SharePointSiteUsage.csv"
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -UseFileCache
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -DeleteOnly -Unattended
+#   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -DeleteOnly -DeleteBeforeDays 180  # delete versions older than 180 days
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -GraphReportOnly -GraphReportCSV "C:\SharePointSiteUsage.csv"
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -GraphReportOnly  # downloads from Graph API
 #
@@ -69,6 +70,12 @@ param(
 
     [Parameter(Mandatory = $false)]
     [int]$MajorWithMinorVersionsLimit = 4,
+
+    # Delete by age: BatchDelete removes versions older than N days instead of using the
+    # version count limits above. 0 (default) = delete by count.
+    [Parameter(Mandatory = $false)]
+    [ValidateRange(0, 36500)]
+    [int]$DeleteBeforeDays = 0,
 
     [Parameter(Mandatory = $false)]
     [int]$MaxConcurrentJobs = 10,
@@ -490,6 +497,8 @@ if ($pendingSessions -and $pendingSessions.Count -gt 0) {
     if ($useSessionConfig -and $resumeFromSession -and $resumeFromSession.Configuration) {
         $MajorVersionLimit = $resumeFromSession.Configuration.MajorVersionLimit
         $MajorWithMinorVersionsLimit = $resumeFromSession.Configuration.MajorWithMinorVersionsLimit
+        # Older sessions have no DeleteBeforeDays: [int]$null = 0 = delete by count
+        $DeleteBeforeDays = [int]$resumeFromSession.Configuration.DeleteBeforeDays
         $MaxConcurrentJobs = $resumeFromSession.Configuration.MaxConcurrentJobs
         if ($resumeFromSession.Configuration.InputSiteListCSV) { $InputSiteListCSV = $resumeFromSession.Configuration.InputSiteListCSV }
         if ($resumeFromSession.Configuration.InputExclusionSiteListCSV) { $InputExclusionSiteListCSV = $resumeFromSession.Configuration.InputExclusionSiteListCSV }
@@ -927,8 +936,12 @@ Write-Host "================================================================" -F
 Write-Host "  Admin URL:              $AdminUrl" -ForegroundColor Cyan
 Write-Host "  Auth:                   Entra ID App ($ClientId)" -ForegroundColor Cyan
 Write-Host "  Max Jobs:               $MaxConcurrentJobs" -ForegroundColor Cyan
-Write-Host "  Major Version Limit:    $MajorVersionLimit" -ForegroundColor Cyan
-Write-Host "  Minor Version Limit:    $MajorWithMinorVersionsLimit" -ForegroundColor Cyan
+if ($DeleteBeforeDays -gt 0) {
+    Write-Host "  Delete Mode:            By age (versions older than $DeleteBeforeDays days)" -ForegroundColor Cyan
+} else {
+    Write-Host "  Major Version Limit:    $MajorVersionLimit" -ForegroundColor Cyan
+    Write-Host "  Minor Version Limit:    $MajorWithMinorVersionsLimit" -ForegroundColor Cyan
+}
 Write-Host "  Unattended:             $Unattended" -ForegroundColor $(if ($Unattended) { "Yellow" } else { "Gray" })
 
 if ($SyncOnly) {
@@ -1025,6 +1038,7 @@ try {
         -AdminUrl $AdminUrl `
         -MajorVersionLimit $MajorVersionLimit `
         -MajorWithMinorVersionsLimit $MajorWithMinorVersionsLimit `
+        -DeleteBeforeDays $DeleteBeforeDays `
         -MaxConcurrentJobs $MaxConcurrentJobs `
         -InputSiteListCSV $InputSiteListCSV `
         -InputExclusionSiteListCSV $InputExclusionSiteListCSV `
@@ -1048,6 +1062,7 @@ try {
         MaxConcurrentJobs           = $MaxConcurrentJobs
         MajorVersionLimit           = $MajorVersionLimit
         MajorWithMinorVersionsLimit = $MajorWithMinorVersionsLimit
+        DeleteBeforeDays            = $DeleteBeforeDays
         CheckBatchSize              = $CheckBatchSize
         CheckBatchDelaySeconds      = $CheckBatchDelaySeconds
         SessionId                   = $sessionId
