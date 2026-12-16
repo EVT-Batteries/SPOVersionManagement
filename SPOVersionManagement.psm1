@@ -2706,6 +2706,60 @@ function Get-JobStatus {
     return @{ ActiveJobs = @(); QueuedSites = @(); CompletedJobs = @() }
 }
 
+function Get-SPOVersionJobProgress {
+    <#
+    .SYNOPSIS
+        Gets a site's SyncListPolicy or BatchDelete job progress, ignoring jobs of the other type
+    .DESCRIPTION
+        Get-SPOSiteManageVersionPolicyJobProgress and Get-SPOSiteFileVersionBatchDeleteJobProgress
+        both return the site's most recent version job, whichever type it is. After a
+        SyncListPolicy job, the BatchDelete cmdlet returns that sync job (SyncListPolicy = True,
+        BatchDeleteMode = None). Taken at face value, a finished sync job was recorded as a
+        finished BatchDelete, and the re-execution interval then skipped the real delete.
+
+        A record of the other job type is returned as Status 'NoRequestFound', the same
+        status the cmdlets return when the site has no job. -ErrorAction is passed on to the
+        SPO cmdlet through the preference variable.
+    .PARAMETER SiteUrl
+        URL of the site
+    .PARAMETER JobType
+        SyncListPolicy or BatchDelete
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$SiteUrl,
+
+        [Parameter(Mandatory)]
+        [ValidateSet("SyncListPolicy", "BatchDelete")]
+        [string]$JobType
+    )
+
+    if ($JobType -eq "SyncListPolicy") {
+        $progress = Get-SPOSiteManageVersionPolicyJobProgress -Identity $SiteUrl
+    } else {
+        $progress = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $SiteUrl
+    }
+    if (-not $progress) { return $progress }
+
+    # A sync job has SyncListPolicy = True; a delete job has a BatchDeleteMode other than None.
+    # A sync job that also trims (TrimUseListPolicy) can have both, and counts as either type.
+    $deleteMode = "$($progress.BatchDeleteMode)"
+    $isSyncJob = "$($progress.SyncListPolicy)" -eq "True"
+    $isDeleteJob = $deleteMode -ne "" -and $deleteMode -ne "None"
+    $isOtherType = if ($JobType -eq "BatchDelete") { $isSyncJob -and -not $isDeleteJob } else { $isDeleteJob -and -not $isSyncJob }
+
+    if ($isOtherType) {
+        Write-Verbose "[Get-SPOVersionJobProgress] $SiteUrl : latest job $($progress.WorkItemId) is not a $JobType job; treating as NoRequestFound"
+        return [pscustomobject]@{
+            Url        = $SiteUrl
+            WorkItemId = $null
+            Status     = "NoRequestFound"
+        }
+    }
+    return $progress
+}
+
 function Get-ExistingJobProgress {
     <#
     .SYNOPSIS
@@ -2729,12 +2783,8 @@ function Get-ExistingJobProgress {
     )
     
     try {
-        if ($JobType -eq "SyncListPolicy") {
-            $progress = Get-SPOSiteManageVersionPolicyJobProgress -Identity $SiteUrl -ErrorAction Stop
-        } else {
-            $progress = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $SiteUrl -ErrorAction Stop
-        }
-        
+        $progress = Get-SPOVersionJobProgress -SiteUrl $SiteUrl -JobType $JobType -ErrorAction Stop
+
         if ($progress -and $progress.Status) {
             # Check if job is still running (not completed) - include "New" status
             $runningStatuses = @("InProgress", "Queued", "NotStarted", "Processing", "New")
@@ -3461,7 +3511,7 @@ function Sync-PendingJobStatus {
                 Write-Host "  Checking: $siteUrl" -ForegroundColor Gray
                 
                 # Get the actual job progress from SharePoint
-                $progress = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
+                $progress = Get-SPOVersionJobProgress -SiteUrl $siteUrl -JobType BatchDelete -ErrorAction SilentlyContinue
                 
                 if ($progress) {
                     $jobStatus = $progress.Status
@@ -3633,7 +3683,7 @@ function Sync-ExternalJobResults {
         $syncKey = "SyncListPolicy_$siteUrlNormalized"
         if (-not $existingJobUrls.ContainsKey($syncKey)) {
             try {
-                $syncProgress = Get-SPOSiteManageVersionPolicyJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
+                $syncProgress = Get-SPOVersionJobProgress -SiteUrl $siteUrl -JobType SyncListPolicy -ErrorAction SilentlyContinue
                 
                 if ($syncProgress -and ($syncProgress.Status -eq "CompleteSuccess" -or $syncProgress.Status -eq "Completed")) {
                     # Check if LastProcessTime is within our date range
@@ -3682,7 +3732,7 @@ function Sync-ExternalJobResults {
         $deleteKey = "BatchDelete_$siteUrlNormalized"
         if (-not $existingJobUrls.ContainsKey($deleteKey)) {
             try {
-                $deleteProgress = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
+                $deleteProgress = Get-SPOVersionJobProgress -SiteUrl $siteUrl -JobType BatchDelete -ErrorAction SilentlyContinue
                 
                 if ($deleteProgress -and ($deleteProgress.Status -eq "CompleteSuccess" -or $deleteProgress.Status -eq "Completed")) {
                     # Check if LastProcessTime is within our date range
@@ -4413,7 +4463,7 @@ function Start-SPOVersionPolicyOrchestration {
                         $workItemId = $jobResult.WorkItemId.ToString()
                     } else {
                         # Use Get-SPOSiteManageVersionPolicyJobProgress to get the WorkItemId
-                        $progressInfo = Get-SPOSiteManageVersionPolicyJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
+                        $progressInfo = Get-SPOVersionJobProgress -SiteUrl $siteUrl -JobType SyncListPolicy -ErrorAction SilentlyContinue
                         if ($progressInfo -and $progressInfo.WorkItemId) {
                             $workItemId = $progressInfo.WorkItemId.ToString()
                         }
@@ -4553,7 +4603,7 @@ function Start-SPOVersionPolicyOrchestration {
                         $workItemId = $jobResult.WorkItemId.ToString()
                     } else {
                         # Use Get-SPOSiteFileVersionBatchDeleteJobProgress to get the WorkItemId
-                        $progressInfo = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
+                        $progressInfo = Get-SPOVersionJobProgress -SiteUrl $siteUrl -JobType BatchDelete -ErrorAction SilentlyContinue
                         if ($progressInfo -and $progressInfo.WorkItemId) {
                             $workItemId = $progressInfo.WorkItemId.ToString()
                         }
@@ -4605,11 +4655,7 @@ function Start-SPOVersionPolicyOrchestration {
                     # Try to get the existing job progress
                     $existingProgress = $null
                     try {
-                        if ($phase -eq "SyncListPolicy") {
-                            $existingProgress = Get-SPOSiteManageVersionPolicyJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
-                        } else {
-                            $existingProgress = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $siteUrl -ErrorAction SilentlyContinue
-                        }
+                        $existingProgress = Get-SPOVersionJobProgress -SiteUrl $siteUrl -JobType $phase -ErrorAction SilentlyContinue
                     } catch { }
                     
                     $activeJobs[$jobKey] = @{
@@ -4693,13 +4739,9 @@ function Start-SPOVersionPolicyOrchestration {
             $job = $activeJobs[$workItemId]
             
             try {
-                # Use Get-SPOSiteFileVersionBatchDeleteJobProgress for BatchDelete
-                # Use Get-SPOSiteManageVersionPolicyJobProgress for Sync
-                if ($job.JobType -eq "BatchDelete") {
-                    $progress = Get-SPOSiteFileVersionBatchDeleteJobProgress -Identity $job.SiteUrl -ErrorAction Stop
-                } else {
-                    $progress = Get-SPOSiteManageVersionPolicyJobProgress -Identity $job.SiteUrl -ErrorAction Stop
-                }
+                # Get-SPOVersionJobProgress picks the BatchDelete or Sync cmdlet and ignores
+                # the other job type (both cmdlets return the site's latest job of either type)
+                $progress = Get-SPOVersionJobProgress -SiteUrl $job.SiteUrl -JobType $job.JobType -ErrorAction Stop
                 
                 $jobStatus = $progress.Status
                 Write-Host "    Checking $($job.JobType) $($job.SiteUrl): $jobStatus" -ForegroundColor Gray
