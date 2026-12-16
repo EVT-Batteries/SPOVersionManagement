@@ -30,6 +30,10 @@ namespace SPOVersionManagement.Models
         [JsonProperty("deleteBeforeDays")]
         public int DeleteBeforeDays { get; set; } = 180;
 
+        // Delete with SharePoint's automatic trimming (takes precedence over DeleteByAge)
+        [JsonProperty("deleteAutomatic")]
+        public bool DeleteAutomatic { get; set; } = false;
+
         // Re-run rules
         [JsonProperty("reexecutionDays")]
         public int ReexecutionDays { get; set; } = 60;

@@ -537,7 +537,8 @@ namespace SPOVersionManagement.Services
             bool skipGraphConnection = false,
             bool openDashboard = false,
             bool resetDatabase = false,
-            int deleteBeforeDays = 0)
+            int deleteBeforeDays = 0,
+            bool deleteAutomatic = false)
         {
             AdminUrl = adminUrl;
             string script = System.IO.Path.Combine(_rootPath, "Start-SPOVersionManagement.ps1");
@@ -550,8 +551,12 @@ namespace SPOVersionManagement.Services
                 { "CheckBatchDelaySeconds", checkBatchDelaySeconds }
             };
 
-            // Delete mode: by age (days) or by version count (mutually exclusive)
-            if (deleteBeforeDays > 0)
+            // Delete mode: automatic, by age (days) or by version count (mutually exclusive)
+            if (deleteAutomatic)
+            {
+                parameters["DeleteAutomatic"] = true;
+            }
+            else if (deleteBeforeDays > 0)
             {
                 parameters["DeleteBeforeDays"] = deleteBeforeDays;
             }
