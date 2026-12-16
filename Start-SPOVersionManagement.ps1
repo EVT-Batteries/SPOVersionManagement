@@ -31,6 +31,7 @@
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -UseFileCache
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -DeleteOnly -Unattended
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -DeleteOnly -DeleteBeforeDays 180  # delete versions older than 180 days
+#   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -DeleteOnly -DeleteAutomatic       # trim with SharePoint's automatic algorithm
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -GraphReportOnly -GraphReportCSV "C:\SharePointSiteUsage.csv"
 #   .\Start-SPOVersionManagement.ps1 -AdminUrl "..." -GraphReportOnly  # downloads from Graph API
 #
@@ -76,6 +77,11 @@ param(
     [Parameter(Mandatory = $false)]
     [ValidateRange(0, 36500)]
     [int]$DeleteBeforeDays = 0,
+
+    # Delete automatically: BatchDelete trims versions with SharePoint's automatic
+    # (age-based) algorithm instead of a count or age limit. Not with -DeleteBeforeDays.
+    [Parameter(Mandatory = $false)]
+    [switch]$DeleteAutomatic,
 
     [Parameter(Mandatory = $false)]
     [int]$MaxConcurrentJobs = 10,
@@ -125,6 +131,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+if ($DeleteAutomatic -and $DeleteBeforeDays -gt 0) {
+    Write-Host "[ERROR] Use either -DeleteAutomatic or -DeleteBeforeDays, not both." -ForegroundColor Red
+    exit 1
+}
 
 # Read version from AppPaths.json
 $appVersion = "unknown"
@@ -500,6 +511,7 @@ if ($pendingSessions -and $pendingSessions.Count -gt 0) {
         $MajorWithMinorVersionsLimit = $resumeFromSession.Configuration.MajorWithMinorVersionsLimit
         # Older sessions have no DeleteBeforeDays: [int]$null = 0 = delete by count
         $DeleteBeforeDays = [int]$resumeFromSession.Configuration.DeleteBeforeDays
+        $DeleteAutomatic = [bool]$resumeFromSession.Configuration.DeleteAutomatic
         $MaxConcurrentJobs = $resumeFromSession.Configuration.MaxConcurrentJobs
         if ($resumeFromSession.Configuration.InputSiteListCSV) { $InputSiteListCSV = $resumeFromSession.Configuration.InputSiteListCSV }
         if ($resumeFromSession.Configuration.InputExclusionSiteListCSV) { $InputExclusionSiteListCSV = $resumeFromSession.Configuration.InputExclusionSiteListCSV }
@@ -937,7 +949,9 @@ Write-Host "================================================================" -F
 Write-Host "  Admin URL:              $AdminUrl" -ForegroundColor Cyan
 Write-Host "  Auth:                   Entra ID App ($ClientId)" -ForegroundColor Cyan
 Write-Host "  Max Jobs:               $MaxConcurrentJobs" -ForegroundColor Cyan
-if ($DeleteBeforeDays -gt 0) {
+if ($DeleteAutomatic) {
+    Write-Host "  Delete Mode:            Automatic (SharePoint's age-based trimming)" -ForegroundColor Cyan
+} elseif ($DeleteBeforeDays -gt 0) {
     Write-Host "  Delete Mode:            By age (versions older than $DeleteBeforeDays days)" -ForegroundColor Cyan
 } else {
     Write-Host "  Major Version Limit:    $MajorVersionLimit" -ForegroundColor Cyan
@@ -1040,6 +1054,7 @@ try {
         -MajorVersionLimit $MajorVersionLimit `
         -MajorWithMinorVersionsLimit $MajorWithMinorVersionsLimit `
         -DeleteBeforeDays $DeleteBeforeDays `
+        -DeleteAutomatic:$DeleteAutomatic `
         -MaxConcurrentJobs $MaxConcurrentJobs `
         -InputSiteListCSV $InputSiteListCSV `
         -InputExclusionSiteListCSV $InputExclusionSiteListCSV `
@@ -1070,6 +1085,7 @@ try {
     }
     if ($resumeExecution -or $useSessionConfig) { $orchestrationParams.Resume = $true }
     if ($UseFileCache) { $orchestrationParams.UseFileCache = $true }
+    if ($DeleteAutomatic) { $orchestrationParams.DeleteAutomatic = $true }
     if ($DeleteOnly) { $orchestrationParams.DeleteOnly = $true }
     if ($SyncOnly) { $orchestrationParams.SyncOnly = $true }
     if ($SkipExternalSync) { $orchestrationParams.SkipExternalSync = $true }

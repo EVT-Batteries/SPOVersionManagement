@@ -268,7 +268,7 @@ namespace SPOVersionManagement.Controls
                 sb.AppendLine($"  Max Concurrent Jobs:   {c.MaxConcurrentJobs}");
                 sb.AppendLine($"  Check Batch Size:      {c.CheckBatchSize}");
                 sb.AppendLine($"  Batch Delay (sec):     {c.CheckBatchDelaySeconds}");
-                sb.AppendLine($"  Delete Before Days:    {(c.DeleteBeforeDays > 0 ? c.DeleteBeforeDays.ToString() : "(by count)")}");
+                sb.AppendLine($"  Delete Before Days:    {(c.DeleteAutomatic ? "(automatic)" : c.DeleteBeforeDays > 0 ? c.DeleteBeforeDays.ToString() : "(by count)")}");
                 sb.AppendLine($"  Zero Version Action:   {c.ZeroVersionAction ?? "-"}");
                 sb.AppendLine($"  Manage Retention:      {c.ManageRetention}");
                 sb.AppendLine($"  Use File Cache:        {c.UseFileCache}");

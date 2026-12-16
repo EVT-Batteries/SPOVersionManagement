@@ -113,6 +113,8 @@ namespace SPOVersionManagement.Models
         public int CheckBatchDelaySeconds { get; set; }
         [JsonProperty("DeleteBeforeDays")]
         public int DeleteBeforeDays { get; set; }
+        [JsonProperty("DeleteAutomatic")]
+        public bool DeleteAutomatic { get; set; }
         [JsonProperty("UseFileCache")]
         public bool UseFileCache { get; set; }
         [JsonProperty("CacheFilePath")]

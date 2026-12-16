@@ -38,8 +38,8 @@ namespace SPOVersionManagement.Controls
         private NumericUpDown _nudDeleteBeforeDays;
         private NumericUpDown _nudReexecutionDays;
         private ComboBox _cmbZeroVersion;
-        private RadioButton _rbDeleteByCount, _rbDeleteByAge;
-        private Panel _deleteByCountGroup, _deleteByAgeGroup;
+        private RadioButton _rbDeleteByCount, _rbDeleteByAge, _rbDeleteAutomatic;
+        private Panel _deleteByCountGroup, _deleteByAgeGroup, _deleteAutomaticGroup;
 
         // Operation mode
         private CheckBox _chkSyncPolicy, _chkDeleteVersions, _chkRetention;
@@ -212,8 +212,9 @@ namespace SPOVersionManagement.Controls
             int policyW = (int)((W - cardGap) * 0.60);
             int modeW = W - policyW - cardGap;
 
-            // Version Policy
-            var policyCard = new GlassPanel { Location = new Point(0, y), Size = new Size(policyW, 206), AccentLeft = AppTheme.AccentPurple, Anchor = AnchorStyles.Top | AnchorStyles.Left };
+            // Version Policy (taller than the original 206 to fit the "Automatic" delete mode row)
+            const int policyRowH = 240;
+            var policyCard = new GlassPanel { Location = new Point(0, y), Size = new Size(policyW, policyRowH), AccentLeft = AppTheme.AccentPurple, Anchor = AnchorStyles.Top | AnchorStyles.Left };
             Controls.Add(policyCard);
             CL(policyCard, "VERSION POLICY", AppTheme.AccentPurple, 14, 2);
             int px = 12, pw = 145;
@@ -284,7 +285,7 @@ namespace SPOVersionManagement.Controls
                 Location = new Point(8, 6),
                 Checked = true
             };
-            _rbDeleteByCount.CheckedChanged += (s, e) => ToggleDeleteMode();
+            _rbDeleteByCount.CheckedChanged += (s, e) => ToggleDeleteMode(_rbDeleteByCount);
             _deleteByCountGroup.Controls.Add(_rbDeleteByCount);
 
             var lblMajor = new Label
@@ -324,7 +325,7 @@ namespace SPOVersionManagement.Controls
                 AutoSize = true,
                 Location = new Point(8, 6)
             };
-            _rbDeleteByAge.CheckedChanged += (s, e) => ToggleDeleteMode();
+            _rbDeleteByAge.CheckedChanged += (s, e) => ToggleDeleteMode(_rbDeleteByAge);
             _deleteByAgeGroup.Controls.Add(_rbDeleteByAge);
 
             var lblDays = new Label
@@ -351,8 +352,40 @@ namespace SPOVersionManagement.Controls
                 Location = new Point(8, 59)
             });
 
+            // Third delete mode: full-width row under the count/age groups
+            int autoTop = groupTop + groupH + 4;
+            _deleteAutomaticGroup = new Panel
+            {
+                Location = new Point(12, autoTop),
+                Size = new Size(policyW - 24, 28),
+                BackColor = Color.Transparent
+            };
+            policyCard.Controls.Add(_deleteAutomaticGroup);
+            policyCard.Controls.Add(new Panel { Location = new Point(12, autoTop + 27), Size = new Size(policyW - 24, 1), BackColor = Color.FromArgb(52, AppTheme.Border) });
+
+            _rbDeleteAutomatic = new RadioButton
+            {
+                Text = "  Delete automatically",
+                Font = AppTheme.FontSmall,
+                ForeColor = AppTheme.AccentCyan,
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(8, 4)
+            };
+            _rbDeleteAutomatic.CheckedChanged += (s, e) => ToggleDeleteMode(_rbDeleteAutomatic);
+            _deleteAutomaticGroup.Controls.Add(_rbDeleteAutomatic);
+            _deleteAutomaticGroup.Controls.Add(new Label
+            {
+                Text = "SharePoint's age-based trimming",
+                Font = new Font("Cascadia Code", 6.5f),
+                ForeColor = AppTheme.TextMuted,
+                AutoSize = true,
+                BackColor = Color.Transparent,
+                Location = new Point(200, 8)
+            });
+
             // Operation Mode
-            var modeCard = new GlassPanel { Location = new Point(policyW + cardGap, y), Size = new Size(modeW, 206), AccentLeft = AppTheme.AccentGold, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            var modeCard = new GlassPanel { Location = new Point(policyW + cardGap, y), Size = new Size(modeW, policyRowH), AccentLeft = AppTheme.AccentGold, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             Controls.Add(modeCard);
             CL(modeCard, "OPERATION MODE", AppTheme.AccentGold, 14, 2);
 
@@ -373,7 +406,7 @@ namespace SPOVersionManagement.Controls
             _chkSkipGraph = MkChk(modeCard, "Skip Graph Connection", 14, 146);
             modeCard.Controls.Add(new Label { Text = "Skip if Graph report CSV provided", Font = new Font("Cascadia Code", 6.5f), ForeColor = AppTheme.TextMuted, AutoSize = true, BackColor = Color.Transparent, Location = new Point(34, 164) });
 
-            y += 206 + cardGap;
+            y += policyRowH + cardGap;
 
             // ═══ INPUT FILES ═══
             int fIn = Math.Max(220, W - 640);
@@ -493,6 +526,7 @@ namespace SPOVersionManagement.Controls
             _cmbZeroVersion.SelectedIndexChanged += SettingChanged;
             _rbDeleteByAge.CheckedChanged += SettingChanged;
             _rbDeleteByCount.CheckedChanged += SettingChanged;
+            _rbDeleteAutomatic.CheckedChanged += SettingChanged;
             _chkSyncPolicy.CheckedChanged += SettingChanged;
             _chkDeleteVersions.CheckedChanged += SettingChanged;
             _chkRetention.CheckedChanged += SettingChanged;
@@ -599,8 +633,11 @@ namespace SPOVersionManagement.Controls
             }
 
             string desc = doSync && doDelete ? "Full (Sync + Delete)" : doSync ? "Sync Only" : "Delete Only";
-            bool byAge = _rbDeleteByAge.Checked;
-            string deleteMode = byAge ? $"By age ({_nudDeleteBeforeDays.Value} days)" : $"By count (Major:{_nudMajorVer.Value}, Minor:{_nudMinorVer.Value})";
+            bool deleteAutomatic = _rbDeleteAutomatic.Checked;
+            bool byAge = !deleteAutomatic && _rbDeleteByAge.Checked;
+            string deleteMode = deleteAutomatic ? "Automatic (SharePoint's age-based trimming)"
+                : byAge ? $"By age ({_nudDeleteBeforeDays.Value} days)"
+                : $"By count (Major:{_nudMajorVer.Value}, Minor:{_nudMinorVer.Value})";
             string files = "";
             if (includeCount > 0) files += $"\nInclude: {includeCount} site(s)";
             if (excludeCount > 0) files += $"\nExclude: {excludeCount} site(s)";
@@ -672,7 +709,8 @@ namespace SPOVersionManagement.Controls
                     skipGraphConnection: skipGraphConnection,
                     openDashboard: false,
                     resetDatabase: false,
-                    deleteBeforeDays: _rbDeleteByAge.Checked ? (int)_nudDeleteBeforeDays.Value : 0);
+                    deleteBeforeDays: byAge ? (int)_nudDeleteBeforeDays.Value : 0,
+                    deleteAutomatic: deleteAutomatic);
 
                 AppendConsole("\nExecution completed.", AppTheme.AccentGreen);
                 _lblStatus.Text = "Completed"; _lblStatus.ForeColor = AppTheme.AccentGreen;
@@ -919,31 +957,35 @@ namespace SPOVersionManagement.Controls
         }
 
         private bool _togglingDeleteMode;
-        private void ToggleDeleteMode()
+        /// <param name="changed">The radio button whose state just changed, or null to only refresh input states.</param>
+        private void ToggleDeleteMode(RadioButton changed = null)
         {
-            if (_togglingDeleteMode) return;
+            if (_togglingDeleteMode || _rbDeleteAutomatic == null) return; // null while BuildLayout is still creating the radios
             _togglingDeleteMode = true;
+            try
+            {
+                // Radio buttons are in separate panels — enforce mutual exclusion manually
+                var all = new[] { _rbDeleteByCount, _rbDeleteByAge, _rbDeleteAutomatic };
+                RadioButton selected = changed != null && changed.Checked
+                    ? changed
+                    : Array.Find(all, rb => rb.Checked) ?? _rbDeleteByCount;
+                foreach (var rb in all)
+                    rb.Checked = rb == selected;
 
-            // Radio buttons are in separate panels — enforce mutual exclusion manually
-            if (_rbDeleteByCount.Checked)
-                _rbDeleteByAge.Checked = false;
-            else if (_rbDeleteByAge.Checked)
-                _rbDeleteByCount.Checked = false;
+                bool byCount = selected == _rbDeleteByCount;
+                bool byAge = selected == _rbDeleteByAge;
+                _nudMajorVer.Enabled = byCount;
+                _nudMinorVer.Enabled = byCount;
+                _nudDeleteBeforeDays.Enabled = byAge;
 
-            bool byCount = _rbDeleteByCount.Checked;
-            _nudMajorVer.Enabled = byCount;
-            _nudMinorVer.Enabled = byCount;
-            _nudDeleteBeforeDays.Enabled = !byCount;
-
-            if (_deleteByCountGroup != null)
-                _deleteByCountGroup.BackColor = Color.Transparent;
-            if (_deleteByAgeGroup != null)
-                _deleteByAgeGroup.BackColor = Color.Transparent;
-
-            SetGroupInputState(_deleteByCountGroup, byCount);
-            SetGroupInputState(_deleteByAgeGroup, !byCount);
-
-            _togglingDeleteMode = false;
+                SetGroupInputState(_deleteByCountGroup, byCount);
+                SetGroupInputState(_deleteByAgeGroup, byAge);
+                SetGroupInputState(_deleteAutomaticGroup, selected == _rbDeleteAutomatic);
+            }
+            finally
+            {
+                _togglingDeleteMode = false;
+            }
         }
 
         private void SetGroupInputState(Panel group, bool enabled)
@@ -1163,6 +1205,7 @@ namespace SPOVersionManagement.Controls
 
             _rbDeleteByAge.Checked = s.DeleteByAge;
             _rbDeleteByCount.Checked = !s.DeleteByAge;
+            _rbDeleteAutomatic.Checked = s.DeleteAutomatic; // last: wins over the two above
 
             _chkSyncPolicy.Checked = s.SyncVersionPolicy;
             _chkDeleteVersions.Checked = s.DeleteExcessVersions;
@@ -1194,6 +1237,7 @@ namespace SPOVersionManagement.Controls
                 CheckBatchDelay = (int)_nudCheckBatchDelay.Value,
                 ZeroVersionAction = _cmbZeroVersion.SelectedItem?.ToString() ?? "syncOnly",
                 DeleteByAge = _rbDeleteByAge.Checked,
+                DeleteAutomatic = _rbDeleteAutomatic.Checked,
                 MajorVersionLimit = (int)_nudMajorVer.Value,
                 MinorVersionLimit = (int)_nudMinorVer.Value,
                 DeleteBeforeDays = (int)_nudDeleteBeforeDays.Value,
@@ -1423,7 +1467,11 @@ namespace SPOVersionManagement.Controls
             _txtGraphReportCsv.Text = config.GraphReportCsv ?? string.Empty;
             _txtSyncListCsv.Text = config.InputSiteSyncListCsv ?? string.Empty;
 
-            if (config.DeleteBeforeDays > 0)
+            if (config.DeleteAutomatic)
+            {
+                _rbDeleteAutomatic.Checked = true;
+            }
+            else if (config.DeleteBeforeDays > 0)
             {
                 _rbDeleteByAge.Checked = true;
                 _nudDeleteBeforeDays.Value = Math.Max(_nudDeleteBeforeDays.Minimum, Math.Min(_nudDeleteBeforeDays.Maximum, config.DeleteBeforeDays));

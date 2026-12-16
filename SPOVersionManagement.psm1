@@ -398,6 +398,9 @@ function Save-Session {
         [int]$DeleteBeforeDays = 0,
 
         [Parameter()]
+        [switch]$DeleteAutomatic,
+
+        [Parameter()]
         [switch]$UseFileCache,
 
         [Parameter()]
@@ -459,6 +462,7 @@ function Save-Session {
             CheckBatchSize = $CheckBatchSize
             CheckBatchDelaySeconds = $CheckBatchDelaySeconds
             DeleteBeforeDays = $DeleteBeforeDays
+            DeleteAutomatic = [bool]$DeleteAutomatic
             UseFileCache = [bool]$UseFileCache
             CacheFilePath = if ($CacheFilePath) { $CacheFilePath } else { '' }
             InputSiteSyncListCSV = if ($InputSiteSyncListCSV) { $InputSiteSyncListCSV } else { '' }
@@ -3798,6 +3802,8 @@ function Start-SPOVersionPolicyOrchestration {
         [int]$MajorWithMinorVersionsLimit = 4,
         # > 0 = BatchDelete by age (versions older than N days) instead of by version count
         [int]$DeleteBeforeDays = 0,
+        # BatchDelete with SharePoint's automatic (age-based) trimming; wins over the other modes
+        [switch]$DeleteAutomatic,
         [int]$CheckBatchSize = 10,
         [int]$CheckBatchDelaySeconds = 2,
         [string]$SessionId,
@@ -3835,7 +3841,9 @@ function Start-SPOVersionPolicyOrchestration {
     
     Write-Host "Starting version policy orchestration..." -ForegroundColor Cyan
     Write-Host "  Max Parallel Jobs: $MaxConcurrentJobs" -ForegroundColor Gray
-    if ($DeleteBeforeDays -gt 0) {
+    if ($DeleteAutomatic) {
+        Write-Host "  Delete Mode: Automatic (SharePoint's age-based trimming)" -ForegroundColor Gray
+    } elseif ($DeleteBeforeDays -gt 0) {
         Write-Host "  Delete Mode: By age (versions older than $DeleteBeforeDays days)" -ForegroundColor Gray
     } else {
         Write-Host "  Major Version Limit: $MajorVersionLimit" -ForegroundColor Gray
@@ -4526,10 +4534,12 @@ function Start-SPOVersionPolicyOrchestration {
                         continue
                     }
                     
-                    # Use New-SPOSiteFileVersionBatchDeleteJob. Age and count are separate
-                    # parameter sets of the cmdlet, so pass only one of them.
+                    # Use New-SPOSiteFileVersionBatchDeleteJob. Automatic, age and count are
+                    # separate parameter sets of the cmdlet, so pass only one of them.
                     $batchDeleteParams = @{ Identity = $siteUrl; Confirm = $false; ErrorAction = 'Stop' }
-                    if ($DeleteBeforeDays -gt 0) {
+                    if ($DeleteAutomatic) {
+                        $batchDeleteParams.Automatic = $true
+                    } elseif ($DeleteBeforeDays -gt 0) {
                         $batchDeleteParams.DeleteBeforeDays = $DeleteBeforeDays
                     } else {
                         $batchDeleteParams.MajorVersionLimit = $MajorVersionLimit
