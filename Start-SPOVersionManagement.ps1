@@ -179,6 +179,7 @@ if ($GraphReportOnly) {
         Write-Host "================================================================" -ForegroundColor Green
     } else {
         Write-Host "  [ERROR] Graph report import failed." -ForegroundColor Red
+        exit 1
     }
     exit 0
 }
