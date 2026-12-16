@@ -369,7 +369,11 @@ namespace SPOVersionManagement.Controls
                         string graphPs = !string.IsNullOrEmpty(_psHost.PS7Path) ? _psHost.PS7Path : "powershell.exe";
                         string startScript = Path.Combine(rootPath, "Start-SPOVersionManagement.ps1").Replace("'", "''");
                         sb.AppendLine($"Write-Host ''; Write-Host '=== Step {step}/{total}: Graph API Report ===' -ForegroundColor Cyan");
-                        sb.AppendLine($"& '{graphPs}' -ExecutionPolicy Bypass -File '{startScript}' -AdminUrl '{adminUrl.Replace("'", "''")}' -GraphReportOnly");
+                        // -NoProfile: user profiles (e.g. PSReadLine settings) error out on redirected output.
+                        // NO_COLOR: pwsh 7.4+ then writes plain text instead of ANSI codes into the console.
+                        sb.AppendLine("$prevNoColor = $env:NO_COLOR; $env:NO_COLOR = '1'");
+                        sb.AppendLine($"& '{graphPs}' -NoProfile -ExecutionPolicy Bypass -File '{startScript}' -AdminUrl '{adminUrl.Replace("'", "''")}' -GraphReportOnly");
+                        sb.AppendLine("$env:NO_COLOR = $prevNoColor");
                     }
                     sb.AppendLine("if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE }");
                 }
