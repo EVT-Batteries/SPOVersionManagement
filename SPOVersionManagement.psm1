@@ -3796,6 +3796,8 @@ function Start-SPOVersionPolicyOrchestration {
         [int]$MaxConcurrentJobs = 10,
         [int]$MajorVersionLimit = 4,
         [int]$MajorWithMinorVersionsLimit = 4,
+        # > 0 = BatchDelete by age (versions older than N days) instead of by version count
+        [int]$DeleteBeforeDays = 0,
         [int]$CheckBatchSize = 10,
         [int]$CheckBatchDelaySeconds = 2,
         [string]$SessionId,
@@ -3833,8 +3835,12 @@ function Start-SPOVersionPolicyOrchestration {
     
     Write-Host "Starting version policy orchestration..." -ForegroundColor Cyan
     Write-Host "  Max Parallel Jobs: $MaxConcurrentJobs" -ForegroundColor Gray
-    Write-Host "  Major Version Limit: $MajorVersionLimit" -ForegroundColor Gray
-    Write-Host "  Minor Version Limit: $MajorWithMinorVersionsLimit" -ForegroundColor Gray
+    if ($DeleteBeforeDays -gt 0) {
+        Write-Host "  Delete Mode: By age (versions older than $DeleteBeforeDays days)" -ForegroundColor Gray
+    } else {
+        Write-Host "  Major Version Limit: $MajorVersionLimit" -ForegroundColor Gray
+        Write-Host "  Minor Version Limit: $MajorWithMinorVersionsLimit" -ForegroundColor Gray
+    }
     if ($reexecutionDays -eq "ask") {
         Write-Host "  Reexecution Mode: ASK (prompt for recently processed sites)" -ForegroundColor Yellow
     }
@@ -4520,8 +4526,16 @@ function Start-SPOVersionPolicyOrchestration {
                         continue
                     }
                     
-                    # Use New-SPOSiteFileVersionBatchDeleteJob
-                    $jobResult = New-SPOSiteFileVersionBatchDeleteJob -Identity $siteUrl -MajorVersionLimit $MajorVersionLimit -MajorWithMinorVersionsLimit $MajorWithMinorVersionsLimit -Confirm:$false -ErrorAction Stop
+                    # Use New-SPOSiteFileVersionBatchDeleteJob. Age and count are separate
+                    # parameter sets of the cmdlet, so pass only one of them.
+                    $batchDeleteParams = @{ Identity = $siteUrl; Confirm = $false; ErrorAction = 'Stop' }
+                    if ($DeleteBeforeDays -gt 0) {
+                        $batchDeleteParams.DeleteBeforeDays = $DeleteBeforeDays
+                    } else {
+                        $batchDeleteParams.MajorVersionLimit = $MajorVersionLimit
+                        $batchDeleteParams.MajorWithMinorVersionsLimit = $MajorWithMinorVersionsLimit
+                    }
+                    $jobResult = New-SPOSiteFileVersionBatchDeleteJob @batchDeleteParams
                     
                     # Try to get WorkItemId from return, otherwise use Get-SPOSiteFileVersionBatchDeleteJobProgress
                     $workItemId = $null
