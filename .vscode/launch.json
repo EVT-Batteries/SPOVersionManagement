@@ -1,0 +1,16 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "SPO Version Management (rebuild + debug)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "Rebuild app",
+            "program": "${workspaceFolder}/app/SPOVersionManagement.exe",
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole",
+            "stopAtEntry": false,
+            "justMyCode": false
+        }
+    ]
+}

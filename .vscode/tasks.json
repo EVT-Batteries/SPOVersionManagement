@@ -1,0 +1,55 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Stop running app",
+            "detail": "Closes SPOVersionManagement.exe started from this repo's app\\ folder (other copies are left alone)",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-Command",
+                "$p = @(Get-Process SPOVersionManagement -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${workspaceFolder}\\app\\*' }); if ($p) { $p | ForEach-Object { [void]$_.CloseMainWindow() }; $p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; $p | Stop-Process -Force -ErrorAction SilentlyContinue; Write-Host \"Stopped $($p.Count) instance(s)\" } else { Write-Host 'App not running' }"
+            ],
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Publish app",
+            "detail": "dotnet publish (Release, framework-dependent) into app\\ - same as Build-DeployPackage.ps1",
+            "type": "process",
+            "command": "dotnet",
+            "args": [
+                "publish",
+                "${workspaceFolder}/src/SPOVersionManagement",
+                "-c", "Release",
+                "--no-self-contained",
+                "-o", "${workspaceFolder}/app",
+                "-nologo"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "Rebuild app",
+            "detail": "Stop the repo's running app, then publish into app\\",
+            "dependsOrder": "sequence",
+            "dependsOn": ["Stop running app", "Publish app"],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Rebuild and run app",
+            "detail": "Rebuild, then start app\\SPOVersionManagement.exe (no debugger)",
+            "dependsOn": ["Rebuild app"],
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile",
+                "-Command",
+                "Start-Process -FilePath '${workspaceFolder}\\app\\SPOVersionManagement.exe' -WorkingDirectory '${workspaceFolder}'"
+            ],
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": []
+        }
+    ]
+}
