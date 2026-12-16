@@ -2277,8 +2277,11 @@ function Save-TenantStorageSnapshot {
                     # Convert Snapshots
                     if ($existing.Snapshots) {
                         foreach ($snap in $existing.Snapshots) {
+                            # PowerShell 7's ConvertFrom-Json turns ISO timestamps into [datetime];
+                            # keep CapturedAt a round-trip string as written (used with .Substring below)
+                            $capturedAt = if ($snap.CapturedAt -is [datetime]) { $snap.CapturedAt.ToString("o") } else { $snap.CapturedAt }
                             $timeline.Snapshots += @{
-                                CapturedAt             = $snap.CapturedAt
+                                CapturedAt             = $capturedAt
                                 Trigger                = $snap.Trigger
                                 Source                 = $snap.Source
                                 TenantStorageUsedBytes = [long]($snap.TenantStorageUsedBytes)
