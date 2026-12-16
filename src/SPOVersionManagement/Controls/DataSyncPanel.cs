@@ -320,6 +320,10 @@ namespace SPOVersionManagement.Controls
                 var sb = new System.Text.StringBuilder();
                 int step = 0;
 
+                // The runspace pool is reused across runs, so a non-zero $LASTEXITCODE left by a
+                // previous run would make the first step check below abort this run. Start clean.
+                sb.AppendLine("$global:LASTEXITCODE = 0");
+
                 // Preamble: connect to all required services UPFRONT in one browser session
                 sb.AppendLine("# --- Authentication ---");
                 sb.AppendLine("$WarningPreference = 'SilentlyContinue'");
@@ -400,7 +404,9 @@ namespace SPOVersionManagement.Controls
 
                 try
                 {
-                    string execScript = $"& '{scriptFile}'";
+                    // A step that fails calls 'exit N', which only sets $LASTEXITCODE and returns
+                    // normally from '&'. Turn it into a terminating error so the sync is reported as failed.
+                    string execScript = $"& '{scriptFile}'; if ($global:LASTEXITCODE) {{ throw \"A sync step failed (exit code $global:LASTEXITCODE). See the output above.\" }}";
                     await _psHost.RunScriptAsync(execScript, cancellationToken: _cts.Token);
                 }
                 finally
