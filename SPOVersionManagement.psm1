@@ -2244,7 +2244,7 @@ function Save-TenantStorageSnapshot {
     .PARAMETER TenantStorage
         The current tenant storage object (from Update-TenantStorageStatus)
     .PARAMETER Trigger
-        What triggered this snapshot (Init, SessionEnd, Manual)
+        What triggered this snapshot (Init, SessionEnd, Manual, GraphImport)
     .PARAMETER DailyStorageData
         Optional hashtable of daily storage data (date-string -> bytes) from CSV or Graph API
         to be merged into the DailyStorageHistory of the timeline
@@ -2254,7 +2254,7 @@ function Save-TenantStorageSnapshot {
         [Parameter(Mandatory)]
         $TenantStorage,
 
-        [ValidateSet("Init", "SessionEnd", "Manual")]
+        [ValidateSet("Init", "SessionEnd", "Manual", "GraphImport")]
         [string]$Trigger = "Init",
 
         [hashtable]$DailyStorageData
